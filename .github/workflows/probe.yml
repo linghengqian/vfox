@@ -27,7 +27,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event.inputs.oses || '["ubuntu-latest","macos-latest","windows-latest"]') }}
+        # macos-latest is arm64 (macOS 26); that pool was out of runners for a quarter of an hour at the first run, so the
+        # Intel image and the older arm64 image are asked for too.
+        os: ${{ fromJSON(github.event.inputs.oses || '["ubuntu-latest","macos-15-intel","macos-15","windows-latest"]') }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -72,7 +74,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: probe-${{ runner.os }}
+          name: probe-${{ matrix.os }}
           path: |
             ${{ runner.temp }}/out
             ${{ runner.temp }}/out-bash32
@@ -87,7 +89,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-15-intel, macos-15]
     steps:
       - name: brew tap, brew formula, brew info
         shell: bash
