@@ -74,6 +74,42 @@ jobs:
             ${{ runner.temp }}/out-bash32
           if-no-files-found: warn
 
+  # version-fox/homebrew-tap: which formula file does Homebrew read for version-fox/tap/vfox, and which version does it
+  # report? Read-only: the tap is cloned, nothing is installed.
+  homebrew-tap:
+    name: homebrew-tap on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - name: brew tap, brew formula, brew info
+        shell: bash
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_ANALYTICS: '1'
+          HOMEBREW_NO_ENV_HINTS: '1'
+        run: |
+          set -u
+          if ! command -v brew >/dev/null 2>&1; then
+            eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          fi
+          echo "=== brew --version"
+          brew --version | head -2
+          echo "=== brew tap version-fox/tap"
+          brew tap version-fox/tap 2>&1 | tail -3
+          tap=$(brew --repo version-fox/tap)
+          echo "=== files of the tap (git ls-tree -r --name-only HEAD)"
+          (cd "$tap" && git ls-tree -r --name-only HEAD)
+          echo "=== brew formula version-fox/tap/vfox (the file that Homebrew reads, relative to the tap)"
+          brew formula version-fox/tap/vfox 2>&1 | sed "s#^$tap/##"
+          echo "=== brew info version-fox/tap/vfox"
+          brew info version-fox/tap/vfox 2>&1 | head -6
+          echo "=== brew info --json=v2: name, stable version, source path"
+          brew info --json=v2 version-fox/tap/vfox | python3 -c 'import json, sys; f = json.load(sys.stdin)["formulae"][0]; print(f["full_name"], f["versions"]["stable"], f["ruby_source_path"])'
+
   # vfox-java: `vfox link --detect java` with the released vfox 1.1.0 and 1.1.1 on a real Windows runner.
   java-detect-windows:
     name: vfox-java link --detect on Windows (vfox ${{ matrix.vfox }})
