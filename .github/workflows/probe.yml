@@ -73,3 +73,44 @@ jobs:
             ${{ runner.temp }}/out
             ${{ runner.temp }}/out-bash32
           if-no-files-found: warn
+
+  # vfox-java: `vfox link --detect java` with the released vfox 1.1.0 and 1.1.1 on a real Windows runner.
+  java-detect-windows:
+    name: vfox-java link --detect on Windows (vfox ${{ matrix.vfox }})
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        vfox: ['1.1.0', '1.1.1']
+    steps:
+      - name: Install the released vfox
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'vfox.zip'
+          $dir = Join-Path $env:RUNNER_TEMP 'vfox-release'
+          Invoke-WebRequest -Uri "https://github.com/version-fox/vfox/releases/download/v${{ matrix.vfox }}/vfox_${{ matrix.vfox }}_windows_x86_64.zip" -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath $dir -Force
+          $exe = (Get-ChildItem $dir -Recurse -Filter vfox.exe | Select-Object -First 1).FullName
+          "VFOX_EXE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "vfox.exe: $exe"
+      - name: link --detect java
+        shell: bash
+        run: |
+          set -u
+          export HOME="$RUNNER_TEMP/home"
+          mkdir -p "$HOME"
+          USERPROFILE="$(cygpath -w "$HOME")"
+          export USERPROFILE
+          unset VFOX_HOME
+          echo "=== vfox --version"
+          "$VFOX_EXE" --version
+          echo "=== JAVA_HOME* of the runner (names only)"
+          env | grep -i '^JAVA_HOME' | sed 's/=.*//' || true
+          echo "=== vfox add java"
+          "$VFOX_EXE" add java 2>&1 | tail -5
+          echo "=== vfox link --detect java --yes"
+          "$VFOX_EXE" link --detect java --yes 2>&1 | head -60
+          echo "exit=${PIPESTATUS[0]}"
+          echo "=== vfox list java"
+          "$VFOX_EXE" list java 2>&1 | head -20
