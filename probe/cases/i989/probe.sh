@@ -9,7 +9,7 @@ newcase update-all
 # A registry that lists no plugins: every request is answered with 404, which is what the real registry
 # answers for alpha.json and beta.json. It keeps the probe off the network and the transcript the same
 # on every OS. srv.go (next to this file) prints "listening HOST:PORT" and exits by itself after 120 s.
-"${PROBE_SRV:-/scripts/srv}" -addr 127.0.0.1:0 >"$CASE/srv.out" 2>&1 &
+"${PROBE_SRV:?the runner builds srv.go}" -addr 127.0.0.1:0 >"$CASE/srv.out" 2>&1 &
 SRV_PID=$!
 trap 'kill "$SRV_PID" 2>/dev/null' EXIT
 ADDR=

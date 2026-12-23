@@ -147,7 +147,7 @@ section "9. A download: does it go through the proxy of the shared config?"
 newcase download
 # srv.go (next to this file) stands in for the company proxy: it prints "listening HOST:PORT", then one
 # "request METHOD URL" line per request, answers 404 and exits by itself after 120 s.
-"${PROBE_SRV:-/scripts/srv}" -addr 127.0.0.1:0 >"$CASE/srv.out" 2>&1 &
+"${PROBE_SRV:?the runner builds srv.go}" -addr 127.0.0.1:0 >"$CASE/srv.out" 2>&1 &
 SRV_PID=$!
 trap 'kill "$SRV_PID" 2>/dev/null' EXIT
 ADDR=

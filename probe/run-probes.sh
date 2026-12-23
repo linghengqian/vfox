@@ -13,6 +13,9 @@ shift 3 2>/dev/null || shift $#
 here=$(cd "$(dirname "$0")" && pwd)
 export PROBE_LIB=$here/probe-lib.sh
 mkdir -p "$out"
+# absolute paths: srv.go is built from another directory
+cases=$(cd "$cases" && pwd)
+out=$(cd "$out" && pwd)
 esc=$(printf '\033')
 
 # run_limited SECONDS CMD...: run a command, kill it after SECONDS; returns its status (124 on timeout).
