@@ -105,6 +105,8 @@ jobs:
           echo "=== brew tap version-fox/tap"
           brew tap version-fox/tap 2>&1 | tail -3
           tap=$(brew --repo version-fox/tap)
+          echo "=== brew trust version-fox/tap (Homebrew 7 refuses to load a formula from a tap that is not trusted)"
+          brew trust version-fox/tap 2>&1 | tail -3
           echo "=== files of the tap (git ls-tree -r --name-only HEAD)"
           (cd "$tap" && git ls-tree -r --name-only HEAD)
           echo "=== brew formula version-fox/tap/vfox (the file that Homebrew reads, relative to the tap)"
