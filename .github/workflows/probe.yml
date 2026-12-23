@@ -1,0 +1,75 @@
+# Throw-away probe workflow for the branch tmp/audit-win-mac-probe of a fork. It builds vfox from this
+# checkout and runs the scripts of probe/cases on Linux, macOS and Windows, then uploads the transcripts.
+# Run it by hand ("Run workflow"), or push to this branch. Not meant to be merged anywhere.
+name: probe
+
+on:
+  push:
+    branches: ['tmp/audit-win-mac-probe']
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: 'Space separated case names (empty: all)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build vfox
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          ext=""
+          if [ "$RUNNER_OS" = Windows ]; then ext=".exe"; fi
+          go build -o "$RUNNER_TEMP/bin/vfox$ext" .
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Machine
+        shell: bash
+        run: |
+          uname -a
+          bash --version | head -1
+          /bin/bash --version | head -1 || true
+          for t in zsh fish pwsh powershell nu curl python3 python; do printf '%s: ' "$t"; command -v "$t" || echo missing; done
+          vfox --version
+          df -h 2>/dev/null | head -8 || true
+      - name: Probes
+        shell: bash
+        env:
+          CASES: ${{ github.event.inputs.cases }}
+        run: |
+          # shellcheck disable=SC2086
+          bash probe/run-probes.sh probe/cases "$RUNNER_TEMP/out" 120 $CASES
+      - name: Probes again with the system bash (3.2 on macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          CASES: ${{ github.event.inputs.cases }}
+          PROBE_BASH: /bin/bash
+        run: |
+          # shellcheck disable=SC2086
+          /bin/bash probe/run-probes.sh probe/cases "$RUNNER_TEMP/out-bash32" 120 $CASES
+      - name: Upload transcripts
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: probe-${{ runner.os }}
+          path: |
+            ${{ runner.temp }}/out
+            ${{ runner.temp }}/out-bash32
+          if-no-files-found: warn
