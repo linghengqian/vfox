@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # probe for version-fox/vfox#993: proxy, gitignore and legacyVersionFile of the shared config.yaml never reach any user
-. "${PROBE_LIB:-/harness/probe-lib.sh}"
+. "${PROBE_LIB:?run this through probe/run-probes.sh}"
 # One stream, so that the lines of stdout and stderr keep their order; no colour codes.
 exec 2>&1
 export NO_COLOR=1

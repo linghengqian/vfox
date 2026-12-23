@@ -2,7 +2,7 @@
 # probe for version-fox/vfox#1112: `vfox upgrade` of the released 1.1.0 build of this platform, against the real
 # github.com. Linux and Windows also run the 32-bit x86 build ("i386"), which asks for a name no release has.
 # needs: curl
-. "${PROBE_LIB:-/harness/probe-lib.sh}"
+. "${PROBE_LIB:?run this through probe/run-probes.sh}"
 newcase hw4
 ver=1.1.0
 case "$PROBE_OS" in

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # probe for version-fox/vfox#998: --global=false, --project=false, --unlink=false and --json=false act as if the flag were given
 # On Windows the global selections that this bug causes also write the user PATH to the registry: use a disposable runner.
-. "${PROBE_LIB:-/harness/probe-lib.sh}"
+. "${PROBE_LIB:?run this through probe/run-probes.sh}"
 newcase flagfalse
 
 # cap VAR CMD...: like show (the command, its output and its exit status), and keeps the output in VAR.

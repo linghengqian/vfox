@@ -1,7 +1,7 @@
 # Helpers for probe scripts. A probe is a bash script that reproduces ONE issue and prints a transcript;
 # the same script runs in the Linux container (box.sh), on GitHub's ubuntu, macOS and Windows runners (Git Bash).
 #
-#   . "${PROBE_LIB:-/harness/probe-lib.sh}"
+#   . "${PROBE_LIB:?run this through probe/run-probes.sh}"
 #
 # Rules that keep a probe portable (bash 3.2 on macOS, Git Bash on Windows, GNU on Linux):
 #   * only POSIX utilities and POSIX options; no `sed -i`, `readlink -f`, `date -d`, `stat -c`, `find -printf`,

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # probe for version-fox/vfox#1023: Lua fs.move when the source is on another file system (Linux: /dev/shm,
 # macOS: a mounted disk image, Windows: the D: drive of the runner against the C: drive of the home)
-. "${PROBE_LIB:-/harness/probe-lib.sh}"
+. "${PROBE_LIB:?run this through probe/run-probes.sh}"
 newcase hx
 STAGE=""
 case "$PROBE_OS" in

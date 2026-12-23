@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # probe for version-fox/vfox#992: use -p and unuse -p overwrite a .tool-versions with TOML
-. "${PROBE_LIB:-/harness/probe-lib.sh}"
+. "${PROBE_LIB:?run this through probe/run-probes.sh}"
 LC_ALL=C
 export LC_ALL
 newcase tv

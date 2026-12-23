@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # probe for version-fox/vfox#999: vfox exec prints a stray "exit status N" line and exits 255 for a signalled command
-. "${PROBE_LIB:-/harness/probe-lib.sh}"
+. "${PROBE_LIB:?run this through probe/run-probes.sh}"
 newcase exec-exit-status
 # one stream, so that the order of stdout and stderr in the transcript is fixed
 exec 2>&1

@@ -3,7 +3,7 @@
 # (what `go mod download` leaves in a GOPATH below the version directory). On Windows the nearest thing to
 # `chmod -R a-w` is the read-only attribute (`attrib +R`).
 # platforms: windows
-. "${PROBE_LIB:-/harness/probe-lib.sh}"
+. "${PROBE_LIB:?run this through probe/run-probes.sh}"
 newcase hw3
 fakeplugin alpha
 show vfox add --source "$CASE/alpha.lua"

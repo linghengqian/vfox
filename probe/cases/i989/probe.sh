@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # probe for version-fox/vfox#989: vfox update --all exits 0 when plugin updates fail, and prints the failures on stdout
-. "${PROBE_LIB:-/harness/probe-lib.sh}"
+. "${PROBE_LIB:?run this through probe/run-probes.sh}"
 # One stream, so that the lines of stdout and stderr keep the order in which vfox wrote them; no colour codes.
 exec 2>&1
 export NO_COLOR=1

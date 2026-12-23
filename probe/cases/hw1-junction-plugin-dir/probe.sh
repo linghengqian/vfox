@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # probe for version-fox/vfox#1011: a plugin directory that is a Windows junction (mklink /J)
 # platforms: windows
-. "${PROBE_LIB:-/harness/probe-lib.sh}"
+. "${PROBE_LIB:?run this through probe/run-probes.sh}"
 newcase hw1
 fakeplugin alpha
 show vfox add --source "$CASE/alpha.lua"

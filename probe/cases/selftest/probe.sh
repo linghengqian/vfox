@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Selftest of probe-lib.sh: a plain install / use / activate / exec round trip. It must print the same thing
 # on every OS (except the line that says which one it is).
-. "${PROBE_LIB:-/harness/probe-lib.sh}"
+. "${PROBE_LIB:?run this through probe/run-probes.sh}"
 newcase selftest
 section "os: $PROBE_OS"
 fakeplugin alpha
