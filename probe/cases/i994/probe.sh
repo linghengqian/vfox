@@ -103,6 +103,11 @@ if [ "$found" = yes ]; then
   echo "a round that lost a key: found"
   echo "runs that exited with a status other than 0: $(cat "$CASE"/s1 "$CASE"/s2 "$CASE"/s3 "$CASE"/s4 "$CASE"/s5 "$CASE"/s6 | grep -vc '^0$')"
   echo "bytes printed by the six runs: $(cat "$CASE"/c1 "$CASE"/c2 "$CASE"/c3 "$CASE"/c4 "$CASE"/c5 "$CASE"/c6 | wc -c | tr -d ' ')"
+  echo "exit statuses of the six runs: $(cat "$CASE"/s1 "$CASE"/s2 "$CASE"/s3 "$CASE"/s4 "$CASE"/s5 "$CASE"/s6 | tr '\n' ' ')"
+  if [ "$(cat "$CASE"/c1 "$CASE"/c2 "$CASE"/c3 "$CASE"/c4 "$CASE"/c5 "$CASE"/c6 | wc -c | tr -d ' ')" != 0 ]; then
+    echo "what the runs printed (distinct lines, cut at 300 characters):"
+    cat "$CASE"/c1 "$CASE"/c2 "$CASE"/c3 "$CASE"/c4 "$CASE"/c5 "$CASE"/c6 | sort -u | cut -c1-300 | head -6
+  fi
   echo "keys that were kept: fewer than 6"
 else
   echo "a round that lost a key: not found in $ROUNDS rounds"
