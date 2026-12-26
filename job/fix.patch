@@ -1,0 +1,33 @@
+--- a/.github/UpdateVersionList.cr
++++ b/.github/UpdateVersionList.cr
+@@ -86,7 +86,6 @@
+   STDERR.puts "ERROR: prefix.dev lists no version of clang"
+   exit(1)
+ end
+-latestClangVersion = versions.first[0]
+ platforms = versions.to_h
+ conda = vlist["conda-forge"]
+ 
+@@ -98,9 +97,19 @@
+   exit(1)
+ end
+ 
+-if conda[0] != latestClangVersion
+-  conda.unshift(latestClangVersion)
+-  puts "Clang has an updated version: #{latestClangVersion}"
++# Take every version that prefix.dev lists, from the newest down to the oldest version of the list. Adding only the
++# newest version loses the versions that conda-forge publishes between two runs of this tool.
++oldestListed = versions.index { |entry| entry[0] == conda.last }
++if oldestListed.nil?
++  STDERR.puts "ERROR: prefix.dev does not list #{conda.last}, the oldest version of the list"
++  exit(1)
++end
++merged = versions[0..oldestListed].map { |entry| entry[0] }
++added = merged - conda
++unless added.empty?
++  puts "Clang has updated versions: #{added.join(", ")}"
++  conda = merged
++  vlist["conda-forge"] = merged
+ end
+ 
+ SUBDIRS.each do |subdir|
