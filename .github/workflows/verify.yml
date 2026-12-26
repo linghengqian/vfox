@@ -1,0 +1,161 @@
+# Throw-away verification workflow. A branch of the fork holds only this file and a job/ folder (run.sh, and optionally
+# matrix.json, setup.env and vfox.patch). Not meant to be merged anywhere.
+name: verify
+
+on:
+  push:
+    branches: ['verify/org-audit-**']
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.read.outputs.matrix }}
+      release: ${{ steps.read.outputs.release }}
+      build_main: ${{ steps.read.outputs.build_main }}
+      main_ref: ${{ steps.read.outputs.main_ref }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - id: read
+        shell: bash
+        run: |
+          set -eu
+          matrix='["ubuntu-latest","windows-latest"]'
+          if [ -f job/matrix.json ]; then
+            matrix=$(jq -c . job/matrix.json)
+          fi
+          RELEASE=1.1.1
+          BUILD_MAIN=0
+          MAIN_REF=main
+          if [ -f job/setup.env ]; then
+            # shellcheck disable=SC1091
+            . job/setup.env
+          fi
+          {
+            echo "matrix=$matrix"
+            echo "release=$RELEASE"
+            echo "build_main=$BUILD_MAIN"
+            echo "main_ref=$MAIN_REF"
+          } >> "$GITHUB_OUTPUT"
+
+  run:
+    needs: plan
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      VERIFY_RELEASE: ${{ needs.plan.outputs.release }}
+    steps:
+      - name: Keep line endings as they are in the repositories
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Released vfox (Linux and macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -eu
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) asset=linux_x86_64 ;;
+            Linux-ARM64) asset=linux_aarch64 ;;
+            macOS-ARM64) asset=macos_aarch64 ;;
+            macOS-X64) asset=macos_x86_64 ;;
+            *) echo "no vfox release asset for $RUNNER_OS-$RUNNER_ARCH"; exit 1 ;;
+          esac
+          mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/out" "$RUNNER_TEMP/repos" "$RUNNER_TEMP/vfox-release"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/vfox.tar.gz" \
+            "https://github.com/version-fox/vfox/releases/download/v${VERIFY_RELEASE}/vfox_${VERIFY_RELEASE}_${asset}.tar.gz"
+          tar -xzf "$RUNNER_TEMP/vfox.tar.gz" -C "$RUNNER_TEMP/vfox-release"
+          exe=$(find "$RUNNER_TEMP/vfox-release" -type f -name vfox | head -1)
+          cp "$exe" "$RUNNER_TEMP/bin/vfox"
+          chmod +x "$RUNNER_TEMP/bin/vfox"
+      - name: Released vfox (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($d in 'bin', 'out', 'repos') {
+            New-Item -ItemType Directory -Force -Path (Join-Path $env:RUNNER_TEMP $d) | Out-Null
+          }
+          $zip = Join-Path $env:RUNNER_TEMP 'vfox.zip'
+          $url = "https://github.com/version-fox/vfox/releases/download/v$env:VERIFY_RELEASE/vfox_${env:VERIFY_RELEASE}_windows_x86_64.zip"
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          $dir = Join-Path $env:RUNNER_TEMP 'vfox-release'
+          Expand-Archive -Path $zip -DestinationPath $dir -Force
+          $exe = (Get-ChildItem $dir -Recurse -Filter vfox.exe | Select-Object -First 1).FullName
+          Copy-Item $exe (Join-Path $env:RUNNER_TEMP 'bin\vfox.exe')
+      - name: Checkout version-fox/vfox for a build of main
+        if: needs.plan.outputs.build_main == '1'
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: version-fox/vfox
+          ref: ${{ needs.plan.outputs.main_ref }}
+          path: vfox-src
+          persist-credentials: false
+      - name: Go for the build of main
+        if: needs.plan.outputs.build_main == '1'
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: vfox-src/go.mod
+      - name: Build vfox-main
+        if: needs.plan.outputs.build_main == '1'
+        shell: bash
+        run: |
+          set -eu
+          cd vfox-src
+          if [ -f ../job/vfox.patch ]; then
+            git apply --whitespace=nowarn ../job/vfox.patch
+            echo "applied job/vfox.patch"
+          fi
+          ext=""
+          if [ "$RUNNER_OS" = Windows ]; then ext=".exe"; fi
+          go build -o "$RUNNER_TEMP/bin/vfox-main$ext" .
+          git log -1 --format='vfox-main is %h %s' | cut -c1-100
+      - name: Clone repositories of the organisation
+        shell: bash
+        run: |
+          set -eu
+          CLONE=""
+          if [ -f job/setup.env ]; then
+            # shellcheck disable=SC1091
+            . job/setup.env
+          fi
+          for r in $CLONE; do
+            git clone --quiet "https://github.com/version-fox/$r.git" "$RUNNER_TEMP/repos/$r"
+            git -C "$RUNNER_TEMP/repos/$r" log -1 --format="$r is %h %s" | cut -c1-100
+          done
+      - name: Run job/run.sh
+        shell: bash
+        env:
+          VERIFY_OS: ${{ matrix.os }}
+        run: |
+          export PATH="$RUNNER_TEMP/bin:$PATH"
+          export VERIFY_BIN="$RUNNER_TEMP/bin" VERIFY_REPOS="$RUNNER_TEMP/repos" VERIFY_OUT="$RUNNER_TEMP/out"
+          export VERIFY_SRC="$GITHUB_WORKSPACE/vfox-src" VERIFY_JOB="$GITHUB_WORKSPACE/job"
+          cd job
+          echo "=== run.sh on $VERIFY_OS"
+          set +e
+          timeout 2400 bash run.sh 2>&1 | tee "$VERIFY_OUT/transcript-$VERIFY_OS.txt"
+          status=${PIPESTATUS[0]}
+          echo "=== run.sh exited with status $status"
+          echo "$status" > "$VERIFY_OUT/status-$VERIFY_OS.txt"
+          exit 0
+      - name: Upload transcripts
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: out-${{ matrix.os }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: warn
