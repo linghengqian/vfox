@@ -1,0 +1,19 @@
+--- a/internal/shell/powershell.go
++++ b/internal/shell/powershell.go
+@@ -73,10 +73,12 @@
+ 	Each hook keeps the prompt it wraps. A prompt that calls the one it replaced, as that of a virtualenv does,
+ 	has an older hook below it, which would otherwise call the newest prompt again, without end.
+ 	#>
+-	$function:prompt = & {
+-		Set-Variable -Name originalPrompt -Value $args[0];
+-		$function:prompt.GetNewClosure()
+-	} $originalPrompt;
++	if ($env:__VFOX_INITIALIZED -ne $pid) {
++		$function:prompt = & {
++			Set-Variable -Name originalPrompt -Value $args[0];
++			$function:prompt.GetNewClosure()
++		} $originalPrompt;
++	}
+ }
+ 
+ <# A PowerShell started from this one inherits the flag, but it needs its own cleanup. #>
