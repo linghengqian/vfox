@@ -1,0 +1,126 @@
+diff --git a/hooks/available.lua b/hooks/available.lua
+index a336951..b81e546 100644
+--- a/hooks/available.lua
++++ b/hooks/available.lua
+@@ -20,8 +20,17 @@ local maven_version = require("maven_version")
+ --- @return table Descriptions of available versions and accompanying tool descriptions
+ function PLUGIN:Available(ctx)
+     local versions = {}
++    local seen = {}
+     for _, major in ipairs(util.MAJORS) do
+         for _, release in ipairs(util:listVersions(major)) do
++            seen[release.version] = true
++            table.insert(versions, release)
++        end
++    end
++    -- The oldest releases that Apache keeps only in the flat directory of archive.apache.org.
++    for _, release in ipairs(util:listFlat()) do
++        if not seen[release.version] then
++            seen[release.version] = true
+             table.insert(versions, release)
+         end
+     end
+diff --git a/hooks/pre_install.lua b/hooks/pre_install.lua
+index 261797f..fbf7690 100644
+--- a/hooks/pre_install.lua
++++ b/hooks/pre_install.lua
+@@ -28,16 +28,19 @@ function PLUGIN:PreInstall(ctx)
+         error("invalid version: " .. v)
+     end
+     local source = util:sourceOf(major, v)
+-    local url = util:archiveURL(source, major, v)
+-    for _, algorithm in ipairs(util.ALGORITHMS) do
+-        local digest = util:fetchDigest(url .. "." .. algorithm.name, algorithm.length)
+-        if digest ~= nil then
+-            return {
+-                version = v,
+-                url = url,
+-                [algorithm.name] = digest,
+-            }
++    -- The archive of a release is where its source lists it. The oldest releases are in the flat
++    -- directory of archive.apache.org only, so that is asked when the usual address has no checksum.
++    for _, url in ipairs({ util:archiveURL(source, major, v), util:flatArchiveURL(major, v) }) do
++        for _, algorithm in ipairs(util.ALGORITHMS) do
++            local digest = util:fetchDigest(url .. "." .. algorithm.name, algorithm.length)
++            if digest ~= nil then
++                return {
++                    version = v,
++                    url = url,
++                    [algorithm.name] = digest,
++                }
++            end
+         end
+     end
+-    error("Maven " .. v .. " has no checksum file at " .. source)
++    error("Maven " .. v .. " has no checksum file at " .. source .. " or at " .. util.FLAT)
+ end
+diff --git a/lib/util.lua b/lib/util.lua
+index 5a5fcd7..faf4a61 100644
+--- a/lib/util.lua
++++ b/lib/util.lua
+@@ -23,6 +23,12 @@ util.CURRENT = "https://dlcdn.apache.org/maven/"
+ util.ARCHIVE = "https://archive.apache.org/dist/maven/"
+ util.SOURCES = { util.CURRENT, util.ARCHIVE }
+ 
++-- archive.apache.org also keeps the oldest releases in one flat directory, with no maven-<major>/<version>/
++-- directory of their own: apache-maven-2.0.9-bin.zip, apache-maven-3.0.3-bin.zip, maven-1.0.2.zip. The zip is
++-- the one installed: the tar.gz of several of them (2.0.8 to 2.0.10, 2.1.0, 3.0-alpha-2, 1.0.2, 1.0-rc1) has the
++-- stray zero block that Go's archive/tar, which vfox unpacks with, rejects, as the one of 2.0.11 has.
++util.FLAT = util.ARCHIVE .. "binaries/"
++
+ -- The major versions the plugin installs. Maven 1 has a layout of its own (see
+ -- archiveURL): its one release, 1.1, runs as `maven`, not `mvn`.
+ util.MAJORS = { "1", "2", "3", "4" }
+@@ -55,6 +61,17 @@ function util:archiveURL(source, major, version)
+     return source .. ("maven-%s/%s/binaries/apache-maven-%s-bin.%s"):format(major, version, version, extension)
+ end
+ 
++--- The address of the archive of a release in the flat directory of archive.apache.org.
++--- @param major string 1, 2 or 3
++--- @param version string The release, such as 3.0.3
++--- @return string
++function util:flatArchiveURL(major, version)
++    if major == "1" then
++        return util.FLAT .. ("maven-%s.zip"):format(version)
++    end
++    return util.FLAT .. ("apache-maven-%s-bin.zip"):format(version)
++end
++
+ --- The major version of a version the plugin installs, or nil for any other.
+ --- @param version string
+ --- @return string|nil
+@@ -131,6 +148,34 @@ function util:listVersions(major)
+     return result
+ end
+ 
++--- Lists the releases that the flat directory of archive.apache.org holds: the links named
++--- apache-maven-<version>-bin.zip (Maven 2 and 3) and maven-<version>.zip (Maven 1).
++--- @return table Descriptions of the releases, as Available returns them
++function util:listFlat()
++    local resp, err = http.get({
++        url = util.FLAT,
++    })
++    if err ~= nil or resp.status_code ~= 200 then
++        local reason = err or ("HTTP status " .. tostring(resp.status_code))
++        error("parsing release info failed for " .. util.FLAT .. ": " .. reason)
++    end
++    local result = {}
++    html.parse(resp.body):find("a"):each(function(i, selection)
++        local href = selection:attr("href") or ""
++        local version = href:match("^apache%-maven%-(%d[%w%.%-]*)%-bin%.zip$")
++        if version == nil then
++            local one = href:match("^maven%-(1%.[%w%.%-]*)%.zip$")
++            if one ~= nil and not one:find("-src", 1, true) then
++                version = one
++            end
++        end
++        if version ~= nil then
++            table.insert(result, { version = version, note = "" })
++        end
++    end)
++    return result
++end
++
+ --- Finds the digest in a checksum file, however the file writes it: the digest
+ --- alone, "<digest>  <name>", BSD's "MD5 (<name>) = <digest>", or Maven 1's
+ --- "<name>: EC 2B 0A ..." with the digest in byte pairs.

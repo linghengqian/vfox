@@ -1,0 +1,21 @@
+diff --git a/hooks/env_keys.lua b/hooks/env_keys.lua
+index 1ebdfdd..8382a01 100644
+--- a/hooks/env_keys.lua
++++ b/hooks/env_keys.lua
+@@ -23,6 +23,16 @@ function PLUGIN:EnvKeys(ctx)
+     --- this variable is same as ctx.sdkInfo['plugin-name'].path
+     local mainPath = ctx.path
+     return {
++        -- Maven 2 and 3 up to 3.3.9 start the Maven that M2_HOME names, whatever bin/mvn they are run
++        -- from, so a stale M2_HOME left by a manual install would win over the release vfox selected.
++        {
++            key = "M2_HOME",
++            value = mainPath,
++        },
++        {
++            key = "MAVEN_HOME",
++            value = mainPath,
++        },
+         {
+             key = "PATH",
+             value = mainPath .. "/bin",
