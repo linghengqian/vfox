@@ -1,0 +1,78 @@
+--- a/lib/detect_kotlin.lua	2026-12-26 16:29:54.316576302 +0800
++++ b/lib/detect_kotlin.lua	2026-12-26 16:29:54.401974439 +0800
+@@ -246,6 +246,19 @@
+     end
+ end
+ 
++--- The compiler home that dir is: dir itself, or the libexec folder of a
++--- Homebrew keg, whose own bin folder holds wrapper scripts only.
++local function compiler_home(dir)
++    if detect.kotlin_home(dir) then
++        return dir
++    end
++    local libexec = detect.join(dir, "libexec")
++    if detect.kotlin_home(libexec) then
++        return libexec
++    end
++    return nil
++end
++
+ local function find_shallow(root, note, seen, out)
+     if detect.kotlin_home(root) then
+         add_home(root, note, seen, out)
+@@ -254,21 +267,50 @@
+     for _, dir in ipairs(detect.list_children(root)) do
+         local name = dir:match("[/\\]([^/\\]+)$") or ""
+         if not is_vfox_managed(dir) and name:sub(1, 1) ~= "." then
+-            if detect.kotlin_home(dir) then
+-                add_home(dir, note, seen, out)
++            local home = compiler_home(dir)
++            if home then
++                add_home(home, note, seen, out)
+             end
+         end
+     end
+ end
+ 
+-local function find_deep(root, note, depth, seen, out)
+-    if depth <= 0 then
+-        return
++--- Where an IDE keeps its compiler, below the folder of the IDE: IntelliJ IDEA
++--- has it in plugins/Kotlin/kotlinc, and the macOS bundle under Contents.
++local IDE_COMPILER_DIRS = {
++    { "plugins", "Kotlin", "kotlinc" },
++    { "plugins", "kotlin", "kotlinc" },
++    { "Contents", "plugins", "Kotlin", "kotlinc" },
++}
++
++local function ide_compiler_home(dir)
++    for _, parts in ipairs(IDE_COMPILER_DIRS) do
++        local path = dir
++        for _, part in ipairs(parts) do
++            path = detect.join(path, part)
++        end
++        if detect.kotlin_home(path) then
++            return path
++        end
+     end
++    return nil
++end
++
++local function find_deep(root, note, depth, seen, out)
+     if detect.kotlin_home(root) then
+         add_home(root, note, seen, out)
+         return
+     end
++    -- Test the folder before the depth: the last level is still tested, only
++    -- its children are not read.
++    local ide_home = ide_compiler_home(root)
++    if ide_home then
++        add_home(ide_home, note, seen, out)
++        return
++    end
++    if depth <= 0 then
++        return
++    end
+     for _, dir in ipairs(detect.list_children(root)) do
+         local name = dir:match("[/\\]([^/\\]+)$") or ""
+         -- Skip the noisy trees; an IDE bundle is never inside them.
