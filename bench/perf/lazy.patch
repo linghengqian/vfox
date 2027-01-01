@@ -1,0 +1,48 @@
+diff --git a/internal/plugin/lua_plugin.go b/internal/plugin/lua_plugin.go
+index d844852..1900d77 100644
+--- a/internal/plugin/lua_plugin.go
++++ b/internal/plugin/lua_plugin.go
+@@ -404,6 +404,10 @@ func (l *LuaPlugin) CallFunction(funcName string, args ...lua.LValue) (lua.LValu
+ 		logger.Debugf("CallFunction: %s\n", funcName)
+ 	}
+ 
++	l.runDeferredHook(funcName)
++	if err := l.broken[funcName]; err != nil {
++		return nil, err
++	}
+ 	table, err := l.vm.CallFunction(l.pluginObj, funcName, args...)
+ 
+ 	var refusal *RefusalError
+@@ -473,13 +477,11 @@ func loadLuaPlugin(vm *luai.LuaVM, pluginDirPath string, runtime RuntimeInfo, en
+ 			if !hf.Required && !util.FileExists(hp) {
+ 				continue
+ 			}
+-			if hf.MayBeField {
+-				source.deferred[hf.Name] = hp
+-				continue
+-			}
+-			if err := vm.Instance.DoFile(hp); err != nil {
+-				return nil, nil, fmt.Errorf("failed to load [%s] hook function: %w", hf.Name, err)
++			// Prototype: compile and run each hook file the first time it is used.
++			if !util.FileExists(hp) {
++				return nil, nil, fmt.Errorf("failed to load [%s] hook function: %s not found", hf.Name, hp)
+ 			}
++			source.deferred[hf.Name] = hp
+ 		}
+ 	}
+ 
+diff --git a/internal/plugin/wrapper.go b/internal/plugin/wrapper.go
+index 6ec50db..b57b93c 100644
+--- a/internal/plugin/wrapper.go
++++ b/internal/plugin/wrapper.go
+@@ -57,6 +57,10 @@ func (l *Wrapper) validate() error {
+ 
+ 	for _, hf := range HookFuncMap {
+ 		if hf.Required {
++			// Asking HasFunction would run the deferred file.
++			if lp, ok := l.Plugin.(*LuaPlugin); ok && lp.deferred[hf.Name] != "" {
++				continue
++			}
+ 			if !l.HasFunction(hf.Name) {
+ 				return fmt.Errorf("[%s] function not found", hf.Name)
+ 			}

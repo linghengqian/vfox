@@ -1,0 +1,14 @@
+diff --git a/internal/shared/util/decompressor.go b/internal/shared/util/decompressor.go
+index 0ce9ebb..4c117c9 100644
+--- a/internal/shared/util/decompressor.go
++++ b/internal/shared/util/decompressor.go
+@@ -22,8 +22,8 @@ import (
+ 	"bufio"
+ 	"bytes"
+ 	"compress/bzip2"
+-	"compress/gzip"
+ 	"fmt"
++	"github.com/klauspost/compress/gzip"
+ 	"io"
+ 	"io/fs"
+ 	"os"

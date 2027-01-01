@@ -1,0 +1,33 @@
+name: vfox perf prototypes
+on:
+  push:
+    branches: [bench/perf-prototypes]
+permissions:
+  contents: read
+jobs:
+  bench:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, windows-2025, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: benchmark
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          PY=$(command -v python3 || command -v python)
+          BENCH_WORK="$RUNNER_TEMP/perf" "$PY" -I bench/perf/bench.py "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: perf-${{ matrix.os }}
+          path: ${{ runner.temp }}/out/

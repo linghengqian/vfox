@@ -1,0 +1,118 @@
+diff --git a/internal/manager.go b/internal/manager.go
+index e78566b..252f8b3 100644
+--- a/internal/manager.go
++++ b/internal/manager.go
+@@ -1523,12 +1523,19 @@ func (m *Manager) ParseLegacyFileForSDKWithErrors(dirPath, name string, output f
+ 
+ 	// Use the same lookup key as LookupSdk, including for older mixed-case records.
+ 	normalizedName := strings.ToLower(name)
++	names := m.loadLegacyNames()
++	defer names.save()
+ 	for sdkName := range m.legacyFileSdks(legacyFileRecord) {
+ 		// LookupSdk initializes the plugin even if there is no legacy file.
+ 		if normalizedName != "" && sdkName != normalizedName {
+ 			continue
+ 		}
++		// Do not start a Lua VM when none of the files the plugin reads is here.
++		if names.absent(m, dirPath, sdkName) {
++			continue
++		}
+ 		if s, err := m.LookupSdk(sdkName); err == nil {
++			names.record(m, sdkName, s.Metadata().PluginMetadata.LegacyFilenames)
+ 			//The .tool-version in the current directory has the highest priority,
+ 			//checking to see if the version information in the legacy file exists in the former,
+ 			// and updating to the former record (Don’t fall into the file!) if it doesn't.
+diff --git a/internal/manager_legacy_names.go b/internal/manager_legacy_names.go
+new file mode 100644
+index 0000000..da77e1e
+--- /dev/null
++++ b/internal/manager_legacy_names.go
+@@ -0,0 +1,88 @@
++package internal
++
++import (
++	"encoding/json"
++	"fmt"
++	"os"
++	"path/filepath"
++
++	"github.com/version-fox/vfox/internal/plugin"
++	"github.com/version-fox/vfox/internal/shared/logger"
++)
++
++// legacyNames remembers which legacy files each plugin declares, so that they
++// can be looked for without running the plugin. An entry is valid while
++// metadata.lua (or main.lua) keeps its size and modification time.
++type legacyNames struct {
++	path    string
++	entries map[string]legacyNamesEntry
++	dirty   bool
++}
++
++type legacyNamesEntry struct {
++	Stamp string   `json:"stamp"`
++	Files []string `json:"files"`
++}
++
++func (m *Manager) loadLegacyNames() *legacyNames {
++	n := &legacyNames{path: filepath.Join(m.RuntimeEnvContext.PathMeta.User.Home, ".legacy_names.json")}
++	if data, err := os.ReadFile(n.path); err == nil {
++		_ = json.Unmarshal(data, &n.entries) // a damaged cache is rebuilt
++	}
++	if n.entries == nil {
++		n.entries = map[string]legacyNamesEntry{}
++	}
++	return n
++}
++
++func (m *Manager) pluginStamp(sdkName string) string {
++	dir := plugin.DirPath(m.RuntimeEnvContext.PathMeta.Shared.Plugins, sdkName)
++	for _, name := range []string{"main.lua", "metadata.lua"} {
++		if info, err := os.Stat(filepath.Join(dir, name)); err == nil {
++			return fmt.Sprintf("%s:%d:%d", name, info.ModTime().UnixNano(), info.Size())
++		}
++	}
++	return ""
++}
++
++// absent reports that the plugin is known to declare only files dir does not have.
++func (n *legacyNames) absent(m *Manager, dir, sdkName string) bool {
++	entry, ok := n.entries[sdkName]
++	if !ok || entry.Stamp == "" || entry.Stamp != m.pluginStamp(sdkName) {
++		return false
++	}
++	for _, file := range entry.Files {
++		if _, err := os.Lstat(filepath.Join(dir, file)); !os.IsNotExist(err) {
++			return false
++		}
++	}
++	return true
++}
++
++func (n *legacyNames) record(m *Manager, sdkName string, files []string) {
++	stamp := m.pluginStamp(sdkName)
++	if old, ok := n.entries[sdkName]; ok && old.Stamp == stamp {
++		return
++	}
++	n.entries[sdkName] = legacyNamesEntry{Stamp: stamp, Files: files}
++	n.dirty = true
++}
++
++func (n *legacyNames) save() {
++	if !n.dirty {
++		return
++	}
++	data, err := json.Marshal(n.entries)
++	if err != nil {
++		return
++	}
++	tmp, err := os.CreateTemp(filepath.Dir(n.path), ".legacy_names-*")
++	if err != nil {
++		logger.Debugf("cannot cache legacy file names: %v\n", err)
++		return
++	}
++	_, werr := tmp.Write(data)
++	if cerr := tmp.Close(); werr != nil || cerr != nil || os.Rename(tmp.Name(), n.path) != nil {
++		_ = os.Remove(tmp.Name()) // best effort
++	}
++}

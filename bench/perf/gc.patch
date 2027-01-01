@@ -1,0 +1,22 @@
+diff --git a/cmd/commands/env.go b/cmd/commands/env.go
+index 7417556..490c77a 100644
+--- a/cmd/commands/env.go
++++ b/cmd/commands/env.go
+@@ -24,6 +24,7 @@ import (
+ 	"io/fs"
+ 	"os"
+ 	"path/filepath"
++	"runtime/debug"
+ 	"slices"
+ 	"sort"
+ 	"strings"
+@@ -158,6 +159,9 @@ func envFlag(cmd *cli.Command) error {
+ 	restore := redirectStdoutToStderr()
+ 	defer restore()
+ 
++	// A short-lived process: collect less often.
++	debug.SetGCPercent(400)
++
+ 	// Create manager
+ 	manager, err := internal.NewSdkManager()
+ 	if err != nil {

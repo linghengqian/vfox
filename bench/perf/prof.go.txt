@@ -1,0 +1,20 @@
+package main
+
+import (
+	"os"
+	"runtime/pprof"
+	"fmt"
+	"time"
+)
+
+func init() {
+	if d := os.Getenv("VFOX_PPROF"); d != "" {
+		f, err := os.Create(fmt.Sprintf("%s/cpu-%d.pb", d, time.Now().UnixNano()))
+		if err == nil {
+			runtimeStop = func() { pprof.StopCPUProfile(); _ = f.Close() }
+			_ = pprof.StartCPUProfile(f)
+		}
+	}
+}
+
+var runtimeStop = func() {}
