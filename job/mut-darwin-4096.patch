@@ -1,0 +1,11 @@
+--- a/internal/shared/util/decompressor.go
++++ b/internal/shared/util/decompressor.go
+@@ -968,7 +968,7 @@
+ 	if !errors.Is(err, syscall.ENAMETOOLONG) {
+ 		return false
+ 	}
+-	pathMax := 1024 // macOS
++	pathMax := 4096 // macOS
+ 	if runtime.GOOS == "linux" {
+ 		pathMax = 4096
+ 	}
